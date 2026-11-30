@@ -104,8 +104,10 @@ export const entrar = async (email: string, senha: string) => {
     throw new Error(`Muitas tentativas. Tente novamente em ${s}s.`)
   }
   try {
-    const usuario = deApi(await usuariosApi.login(normalizarEmail(email), senha))
+    const resposta = await usuariosApi.login(normalizarEmail(email), senha)
+    localStorage.setItem("saldomais:token", resposta.token)
     localStorage.removeItem(ATTEMPTS)
+    const usuario = deApi(resposta.usuario)
     guardar(usuario)
     return usuario
   } catch (e) {
@@ -130,6 +132,7 @@ export const salvarSessao = (id: string, lembrar: boolean) => {
 export const encerrarSessao = () => {
   sessionStorage.removeItem(SESSION)
   localStorage.removeItem(SESSION)
+  localStorage.removeItem("saldomais:token")
 }
 
 // Só devolve usuário se ele já tiver feito login neste navegador
