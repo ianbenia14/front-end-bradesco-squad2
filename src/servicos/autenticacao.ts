@@ -126,6 +126,11 @@ export const entrar = async (email: string, senha: string) => {
 export const salvarSessao = (id: string, lembrar: boolean) => {
   sessionStorage.removeItem(SESSION)
   localStorage.removeItem(SESSION)
+  const token = localStorage.getItem("saldomais:token") ?? sessionStorage.getItem("saldomais:token")
+  localStorage.removeItem("saldomais:token")
+  sessionStorage.removeItem("saldomais:token")
+  sessionStorage.removeItem("saldomais:token")
+  if (token) (lembrar ? localStorage : sessionStorage).setItem("saldomais:token", token)
   write(lembrar ? localStorage : sessionStorage, SESSION, { id })
 }
 
