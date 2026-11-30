@@ -49,11 +49,15 @@ async function requisitar<T>(
   opcoes?: { params?: Params; corpo?: unknown },
 ): Promise<T | null> {
   const temCorpo = opcoes?.corpo !== undefined
+  const token = localStorage.getItem('saldomais:token')
+  const headers: Record<string, string> = {}
+  if (temCorpo) headers['Content-Type'] = 'application/json'
+  if (token) headers.Authorization = `Bearer ${token}`
   let resposta: Response
   try {
     resposta = await fetch(montarUrl(caminho, opcoes?.params), {
       method: metodo,
-      headers: temCorpo ? { 'Content-Type': 'application/json' } : undefined,
+      headers,
       body: temCorpo ? JSON.stringify(opcoes?.corpo) : undefined,
     })
   } catch {
