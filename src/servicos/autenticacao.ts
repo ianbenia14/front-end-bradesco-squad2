@@ -132,7 +132,6 @@ export const salvarSessao = (id: string, lembrar: boolean) => {
   const token = localStorage.getItem("saldomais:token") ?? sessionStorage.getItem("saldomais:token")
   localStorage.removeItem("saldomais:token")
   sessionStorage.removeItem("saldomais:token")
-  sessionStorage.removeItem("saldomais:token")
   if (token) (lembrar ? localStorage : sessionStorage).setItem("saldomais:token", token)
   write(lembrar ? localStorage : sessionStorage, SESSION, { id })
 }
@@ -141,6 +140,7 @@ export const encerrarSessao = () => {
   sessionStorage.removeItem(SESSION)
   localStorage.removeItem(SESSION)
   localStorage.removeItem("saldomais:token")
+  sessionStorage.removeItem("saldomais:token")
 }
 
 // Só devolve usuário se ele já tiver feito login neste navegador
