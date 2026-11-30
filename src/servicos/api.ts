@@ -49,7 +49,7 @@ async function requisitar<T>(
   opcoes?: { params?: Params; corpo?: unknown },
 ): Promise<T | null> {
   const temCorpo = opcoes?.corpo !== undefined
-  const token = localStorage.getItem('saldomais:token')
+  const token = localStorage.getItem('saldomais:token') ?? sessionStorage.getItem('saldomais:token')
   const headers: Record<string, string> = {}
   if (temCorpo) headers['Content-Type'] = 'application/json'
   if (token) headers.Authorization = `Bearer ${token}`
