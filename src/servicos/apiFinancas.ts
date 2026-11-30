@@ -22,6 +22,11 @@ export interface UsuarioEntrada {
   senha: string
   rendaMensal: number
 }
+export interface LoginResposta {
+  token: string
+  tipo: "Bearer" | string
+  usuario: Usuario
+}
 
 export interface Categoria {
   id: number
@@ -205,7 +210,7 @@ export const usuariosApi = {
   excluir: (id: number) => api.delete(`/api/usuarios/${id}`),
   apagarDados: (id: number) => api.delete(`/api/usuarios/${id}/dados`),
   login: (email: string, senha: string) =>
-    api.post<Usuario>('/api/auth/login', { email, senha }),
+    api.post<LoginResposta>('/api/auth/login', { email, senha }),
 }
 
 export const categoriasApi = {
