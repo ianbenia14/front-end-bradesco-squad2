@@ -46,6 +46,7 @@ export interface Transacao {
   dataTransacao: string // aaaa-mm-dd
   estabelecimento: string | null
   recorrente: boolean
+  periodicidadeRecorrencia?: "SEMANAL" | "MENSAL" | "ANUAL" | null
 }
 export interface TransacaoEntrada {
   usuarioId: number
@@ -56,6 +57,7 @@ export interface TransacaoEntrada {
   dataTransacao: string // aaaa-mm-dd
   estabelecimento?: string | null
   recorrente?: boolean
+  periodicidadeRecorrencia?: "SEMANAL" | "MENSAL" | "ANUAL" | null
 }
 export interface FiltrosTransacao {
   categoriaId?: number
