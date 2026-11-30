@@ -33,11 +33,13 @@ export function Painel({
   navigate,
   items,
   budgets,
+  scoreBudgets,
   goals,
 }: {
   navigate: (screen: Screen) => void
   items: Transaction[]
   budgets: Budget[]
+  scoreBudgets: Budget[]
   goals: Goal[]
 }) {
   const usuario = useUsuario()
@@ -46,8 +48,8 @@ export function Painel({
   const scoped = aplicarFiltros(items, filtros)
   const totals = summary(items)
   const hasMonthData = inMonth(items, REF_MONTH).length > 0
-  const score = scoreFor(items, budgets)
-  const prevScore = scoreFor(items, budgets, prevMonthKey(REF_MONTH))
+  const score = scoreFor(items, scoreBudgets)
+  const prevScore = scoreFor(items, scoreBudgets, prevMonthKey(REF_MONTH))
   const diff = score - prevScore
   const level = scoreLevel(score)
   const insights = buildInsights(items, budgets, goals)
