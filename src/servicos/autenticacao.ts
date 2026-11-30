@@ -87,7 +87,10 @@ export const registrar = async (name: string, email: string, senha: string) => {
   try {
     // A renda mensal começa em 0: o cadastro do front não pede esse dado
     const criado = await usuariosApi.criar({ nome: name.trim(), email: mail, senha, rendaMensal: 0 })
-    const usuario = deApi(criado)
+    // Após cadastrar, autentica imediatamente para que a sessão criada no App já tenha JWT.
+    const login = await usuariosApi.login(mail, senha)
+    localStorage.setItem("saldomais:token", login.token)
+    const usuario = deApi(login.usuario ?? criado)
     guardar(usuario)
     return usuario
   } catch (e) {
@@ -104,8 +107,10 @@ export const entrar = async (email: string, senha: string) => {
     throw new Error(`Muitas tentativas. Tente novamente em ${s}s.`)
   }
   try {
-    const usuario = deApi(await usuariosApi.login(normalizarEmail(email), senha))
+    const resposta = await usuariosApi.login(normalizarEmail(email), senha)
+    localStorage.setItem("saldomais:token", resposta.token)
     localStorage.removeItem(ATTEMPTS)
+    const usuario = deApi(resposta.usuario)
     guardar(usuario)
     return usuario
   } catch (e) {
@@ -124,12 +129,18 @@ export const entrar = async (email: string, senha: string) => {
 export const salvarSessao = (id: string, lembrar: boolean) => {
   sessionStorage.removeItem(SESSION)
   localStorage.removeItem(SESSION)
+  const token = localStorage.getItem("saldomais:token") ?? sessionStorage.getItem("saldomais:token")
+  localStorage.removeItem("saldomais:token")
+  sessionStorage.removeItem("saldomais:token")
+  if (token) (lembrar ? localStorage : sessionStorage).setItem("saldomais:token", token)
   write(lembrar ? localStorage : sessionStorage, SESSION, { id })
 }
 
 export const encerrarSessao = () => {
   sessionStorage.removeItem(SESSION)
   localStorage.removeItem(SESSION)
+  localStorage.removeItem("saldomais:token")
+  sessionStorage.removeItem("saldomais:token")
 }
 
 // Só devolve usuário se ele já tiver feito login neste navegador

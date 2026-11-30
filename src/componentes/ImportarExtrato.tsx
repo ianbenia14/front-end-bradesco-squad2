@@ -36,6 +36,40 @@ const parseData = (raw: string) => {
 }
 
 const modelo = "data;descricao;valor;estabelecimento\n05/11/2026;Supermercado;-186,40;Pão de Açúcar\n05/11/2026;Salário;5200,00;Empresa\n"
+/** Parser CSV: respeita delimitadores, aspas escapadas e quebras de linha dentro de campos. */
+const parseCSV = (input: string, delimiter: string): string[][] => {
+  const records: string[][] = []
+  let row: string[] = []
+  let field = ""
+  let quoted = false
+  for (let i = 0; i < input.length; i += 1) {
+    const ch = input[i]
+    if (quoted) {
+      if (ch === '"' && input[i + 1] === '"') {
+        field += '"'
+        i += 1
+      } else if (ch === '"') quoted = false
+      else field += ch
+    } else if (ch === '"' && field.length === 0) quoted = true
+    else if (ch === delimiter) {
+      row.push(field.trim())
+      field = ""
+    } else if (ch === "\n" || ch === "\r") {
+      if (ch === "\r" && input[i + 1] === "\n") i += 1
+      row.push(field.trim())
+      if (row.some((value) => value.length > 0)) records.push(row)
+      row = []
+      field = ""
+    } else field += ch
+  }
+  if (quoted) throw new Error("O CSV contém um campo com aspas não finalizadas.")
+  if (field.length > 0 || row.length > 0) {
+    row.push(field.trim())
+    if (row.some((value) => value.length > 0)) records.push(row)
+  }
+  return records
+}
+
 
 export function ImportarExtrato({
   existing,
@@ -54,12 +88,17 @@ export function ImportarExtrato({
     if (!file) return
     setError("")
     const text = await file.text()
-    const lines = text.split(/\r?\n/).filter((l) => l.trim())
-    if (!lines.length) return setError("O arquivo está vazio.")
-    const sep = lines[0].includes(";") ? ";" : ","
+    const firstLine = text.split(/\r?\n/, 1)[0] ?? ""
+    if (!firstLine.trim()) return setError("O arquivo está vazio.")
+    const sep = firstLine.includes(";") ? ";" : ","
+    let records: string[][]
+    try {
+      records = parseCSV(text.replace(/^\uFEFF/, ""), sep)
+    } catch (e) {
+      return setError(e instanceof Error ? e.message : "Não foi possível interpretar o CSV.")
+    }
     const parsed: Linha[] = []
-    lines.forEach((line, index) => {
-      const cols = line.split(sep).map((c) => c.replace(/^"|"$/g, "").trim())
+    records.forEach((cols, index) => {
       const iso = parseData(cols[0] ?? "")
       const value = parseValor(cols[2] ?? "")
       if (!iso || Number.isNaN(value) || value === 0) return // cabeçalho ou linha inválida

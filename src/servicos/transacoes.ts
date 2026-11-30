@@ -84,7 +84,9 @@ const paraFront = (t: Transacao): Transaction => {
     establishment: t.estabelecimento ?? undefined,
     recurring: t.recorrente,
     // O back end só guarda "recorrente" (sim/não); a periodicidade não é gravada
-    recurrence: t.recorrente ? "monthly" : undefined,
+    recurrence: t.periodicidadeRecorrencia
+      ? ({ SEMANAL: "weekly", MENSAL: "monthly", ANUAL: "yearly" } as const)[t.periodicidadeRecorrencia]
+      : (t.recorrente ? "monthly" : undefined),
     userId: String(t.usuarioId),
   }
 }
@@ -100,6 +102,9 @@ const paraApi = async (usuarioId: number, t: Transaction): Promise<TransacaoEntr
     dataTransacao: paraIso(t.date),
     estabelecimento: t.establishment?.trim() || null,
     recorrente: Boolean(t.recurring),
+    periodicidadeRecorrencia: t.recurring
+      ? ({ weekly: "SEMANAL", monthly: "MENSAL", yearly: "ANUAL" } as const)[t.recurrence ?? "monthly"]
+      : null,
   }
 }
 

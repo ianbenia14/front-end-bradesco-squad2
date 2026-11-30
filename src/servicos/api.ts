@@ -49,11 +49,16 @@ async function requisitar<T>(
   opcoes?: { params?: Params; corpo?: unknown },
 ): Promise<T | null> {
   const temCorpo = opcoes?.corpo !== undefined
+  const token = localStorage.getItem('saldomais:token') ?? sessionStorage.getItem('saldomais:token')
+  const rotaPublica = caminho === '/api/auth/login' || (metodo === 'POST' && caminho === '/api/usuarios')
+  const headers: Record<string, string> = {}
+  if (temCorpo) headers['Content-Type'] = 'application/json'
+  if (token && !rotaPublica) headers.Authorization = `Bearer ${token}`
   let resposta: Response
   try {
     resposta = await fetch(montarUrl(caminho, opcoes?.params), {
       method: metodo,
-      headers: temCorpo ? { 'Content-Type': 'application/json' } : undefined,
+      headers,
       body: temCorpo ? JSON.stringify(opcoes?.corpo) : undefined,
     })
   } catch {
@@ -79,6 +84,10 @@ async function requisitar<T>(
   }
 
   if (!resposta.ok) {
+    if (resposta.status === 401) {
+      localStorage.removeItem('saldomais:token')
+      sessionStorage.removeItem('saldomais:token')
+    }
     const erro = (dados ?? {}) as { erro?: string; mensagem?: string; campos?: ErroCampos }
     throw new ErroApi(
       resposta.status,
