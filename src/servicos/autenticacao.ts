@@ -87,7 +87,10 @@ export const registrar = async (name: string, email: string, senha: string) => {
   try {
     // A renda mensal começa em 0: o cadastro do front não pede esse dado
     const criado = await usuariosApi.criar({ nome: name.trim(), email: mail, senha, rendaMensal: 0 })
-    const usuario = deApi(criado)
+    // Após cadastrar, autentica imediatamente para que a sessão criada no App já tenha JWT.
+    const login = await usuariosApi.login(mail, senha)
+    localStorage.setItem("saldomais:token", login.token)
+    const usuario = deApi(login.usuario ?? criado)
     guardar(usuario)
     return usuario
   } catch (e) {
