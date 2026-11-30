@@ -4,10 +4,6 @@ import { REF_MONTH } from "../utilitarios/datas"
 import { categoriasApi, orcamentosApi } from "./apiFinancas"
 import type { Categoria, Orcamento, OrcamentoEntrada } from "./apiFinancas"
 
-// Ponte entre os orçamentos do front (Budget) e os da API (Orcamento).
-// O orçamento da API é mensal (RN004): o front trabalha com o mês de referência (REF_MONTH).
-// Ícone e cor não existem na API: são derivados do nome da categoria.
-
 let categoriasEmCache: Categoria[] | null = null
 
 const categorias = async () => {
@@ -16,8 +12,14 @@ const categorias = async () => {
 }
 
 const idDaCategoria = async (nome: string): Promise<number> => {
-  const categoria = (await categorias()).find((c) => c.tipo === "DESPESA" && c.nome === nome)
-  if (!categoria) throw new Error(`A categoria "${nome}" não foi encontrada no servidor.`)
+  const categoria = (await categorias()).find(
+    (c) => c.tipo === "DESPESA" && c.nome === nome,
+  )
+
+  if (!categoria) {
+    throw new Error(`A categoria "${nome}" não foi encontrada no servidor.`)
+  }
+
   return categoria.id
 }
 
@@ -27,34 +29,71 @@ const periodo = () => {
   return { ano, mes }
 }
 
+/** Converte um orçamento da API sem perder sua referência mensal. */
 const paraFront = (o: Orcamento): Budget => ({
   id: o.id,
   category: o.categoriaNome,
   icon: budgetIcons[o.categoriaNome] ?? "wallet",
   limit: o.limite,
   color: budgetColorOf(o.categoriaNome),
+  year: o.ano,
+  month: o.mes,
 })
 
-const paraApi = async (usuarioId: number, b: Budget): Promise<OrcamentoEntrada> => ({
+const paraApi = async (
+  usuarioId: number,
+  b: Budget,
+): Promise<OrcamentoEntrada> => ({
   usuarioId,
   categoriaId: await idDaCategoria(b.category),
   ...periodo(),
   limite: b.limit,
 })
 
-export const carregarOrcamentos = async (usuarioId: number): Promise<Budget[]> => {
+/** Carrega os orçamentos do mês de referência para a tela de Orçamentos. */
+export const carregarOrcamentos = async (
+  usuarioId: number,
+): Promise<Budget[]> => {
   const { ano, mes } = periodo()
+
   return (await orcamentosApi.listar(usuarioId, ano, mes)).map(paraFront)
 }
 
-/** Cria (id nulo) ou atualiza um orçamento e devolve a versão gravada no back end. */
+/**
+ * Carrega os orçamentos dos meses informados.
+ * Usado pelo score para comparar cada mês com seus próprios limites.
+ */
+export const carregarOrcamentosHistoricos = async (
+  usuarioId: number,
+  meses: string[],
+): Promise<Budget[]> => {
+  const periodos = Array.from(new Set(meses))
+    .filter((mes) => /^\d{4}-\d{2}$/.test(mes))
+    .sort()
+
+  const resultados = await Promise.all(
+    periodos.map(async (periodoMes) => {
+      const [ano, mes] = periodoMes.split("-").map(Number)
+      return orcamentosApi.listar(usuarioId, ano, mes)
+    }),
+  )
+
+  return resultados.flat().map(paraFront)
+}
+
+/** Cria (id nulo) ou atualiza um orçamento no mês de referência. */
 export const gravarOrcamento = async (
   usuarioId: number,
   b: Budget,
   id: number | null,
 ): Promise<Budget> => {
   const corpo = await paraApi(usuarioId, b)
-  const salvo = id === null ? await orcamentosApi.criar(corpo) : await orcamentosApi.atualizar(id, corpo)
+
+  const salvo =
+    id === null
+      ? await orcamentosApi.criar(corpo)
+      : await orcamentosApi.atualizar(id, corpo)
+
   return paraFront(salvo)
 }
 

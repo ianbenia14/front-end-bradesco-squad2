@@ -1,4 +1,3 @@
-
 import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from "react"
 import type { Budget, Goal, IncomeProfile, PublicScreen, ReportSnapshot, Screen, Transaction } from "./tipos"
 import { AlertasContext } from "./contexto/alertas"
@@ -19,11 +18,14 @@ import {
   salvarSessao,
   sessaoAtual,
 } from "./servicos/autenticacao"
-import { carregarOrcamentos } from "./servicos/orcamentos"
+import {
+  carregarOrcamentos,
+  carregarOrcamentosHistoricos,
+} from "./servicos/orcamentos"
 import { carregarMetas } from "./servicos/metas"
 import { carregarTransacoes } from "./servicos/transacoes"
 import { DEFAULT_DATE, REF_MONTH, setReference } from "./utilitarios/datas"
-import { buildInsights } from "./utilitarios/calculos"
+import { buildInsights, monthsWithData } from "./utilitarios/calculos"
 import { aplicarRecorrencias } from "./utilitarios/recorrencia"
 import { snapshotsFaltantes } from "./utilitarios/relatorios"
 import { hashFor, parseHash } from "./utilitarios/rotas"
@@ -45,11 +47,10 @@ import { Transacoes } from "./paginas/Transacoes"
 
 const demoProfile: IncomeProfile = { salary: 8200, recurring: 0, variable: 1850 }
 
-// Contas criadas no back end têm id numérico; convidado e contas antigas do navegador seguem locais
+// Contas criadas no back end têm id numérico; convidado e contas antigas do navegador seguem locais.
 const ehApi = (id: string) => /^\d+$/.test(id)
 
 // Gera recorrências pendentes e guarda os relatórios dos meses encerrados.
-// Contas da API carregam transações, orçamentos e metas diretamente do back end.
 const prepararDados = (data: ReturnType<typeof carregarDados>, daApi: boolean) => {
   if (daApi) {
     return {
@@ -89,32 +90,35 @@ export default function App() {
   const [screen, setScreen] = useState<Screen>(boot.screen)
   const [transactionItems, setTransactionItems] = useState<Transaction[]>(boot.data.transactions)
   const [budgetItems, setBudgetItems] = useState<Budget[]>(boot.data.budgets)
+  const [scoreBudgetItems, setScoreBudgetItems] = useState<Budget[]>([])
   const [goalItems, setGoalItems] = useState<Goal[]>(boot.data.goals)
   const [profile, setProfile] = useState<IncomeProfile>(boot.data.profile)
   const [reports, setReports] = useState<ReportSnapshot[]>(boot.data.reports)
   const [erroApi, setErroApi] = useState("")
 
-  // Contas da API: busca transações, orçamentos, metas e perfil ao entrar ou recarregar a página.
+  // Contas da API: carrega transações, orçamentos atuais, metas e perfil.
+  // Depois carrega os orçamentos dos meses com transações para o cálculo do score.
   useEffect(() => {
     if (!user || !ehApi(user.id)) return
 
     let ativo = true
     const id = Number(user.id)
 
-    Promise.all([
-      carregarTransacoes(id),
-      carregarOrcamentos(id),
-      carregarMetas(id),
-      usuariosApi.buscar(id),
-    ])
-      .then(([lista, orcamentos, metas, conta]) => {
+    async function carregarTudo() {
+      try {
+        const [lista, orcamentos, metas, conta] = await Promise.all([
+          carregarTransacoes(id),
+          carregarOrcamentos(id),
+          carregarMetas(id),
+          usuariosApi.buscar(id),
+        ])
+
         if (!ativo) return
 
         setTransactionItems(lista)
         setBudgetItems(orcamentos)
         setGoalItems(metas)
 
-        // Carrega os três valores diretamente do banco, inclusive quando forem zero.
         setProfile({
           salary: conta.rendaMensal ?? 0,
           recurring: conta.receitasRecorrentes ?? 0,
@@ -122,10 +126,25 @@ export default function App() {
         })
 
         setErroApi("")
-      })
-      .catch((e) => {
+
+        const meses = Array.from(
+          new Set([...monthsWithData(lista), REF_MONTH]),
+        )
+
+        const orcamentosHistoricos = await carregarOrcamentosHistoricos(
+          id,
+          meses,
+        )
+
+        if (!ativo) return
+
+        setScoreBudgetItems(orcamentosHistoricos)
+      } catch (e) {
         if (ativo) setErroApi(mensagemDoErro(e))
-      })
+      }
+    }
+
+    void carregarTudo()
 
     return () => {
       ativo = false
@@ -133,7 +152,6 @@ export default function App() {
   }, [user])
 
   // Persistência por usuário. Contas da API mantêm os dados no back end.
-  // Convidados e contas antigas continuam usando o armazenamento local.
   useEffect(() => {
     if (!user) return
 
@@ -155,11 +173,13 @@ export default function App() {
     salvarSessao(u.id, remember)
     setTransactionItems(data.transactions)
     setBudgetItems(data.budgets)
+    setScoreBudgetItems([])
     setGoalItems(data.goals)
     setProfile(data.profile)
     setReports(data.reports)
     setGuest(false)
     setScreen("dashboard")
+    setErroApi("")
     setUser(u)
   }
 
@@ -167,6 +187,7 @@ export default function App() {
     setReference(true)
     setTransactionItems(transactions)
     setBudgetItems(initialBudgets)
+    setScoreBudgetItems([])
     setGoalItems(initialGoals)
     setProfile(demoProfile)
     setReports([])
@@ -181,6 +202,7 @@ export default function App() {
     setGuest(false)
     setTransactionItems([])
     setBudgetItems([])
+    setScoreBudgetItems([])
     setGoalItems([])
     setProfile(dadosVazios().profile)
     setReports([])
@@ -240,7 +262,7 @@ export default function App() {
     return <BoasVindas goTo={setPublicScreen} onGuest={startGuest} />
   }
 
-  // "Apagar dados": nas contas da API, apaga também no back end (a conta continua).
+  // "Apagar dados": nas contas da API, apaga também no back end.
   const limparDados = async () => {
     if (!user) return
 
@@ -258,12 +280,13 @@ export default function App() {
 
     setTransactionItems(empty.transactions)
     setBudgetItems(empty.budgets)
+    setScoreBudgetItems([])
     setGoalItems(empty.goals)
     setProfile(empty.profile)
     setReports([])
   }
 
-  // Planejamento: grava o perfil de renda na conta (contas da API); convidado só atualiza a tela.
+  // Planejamento: grava o perfil de renda na conta.
   const salvarPerfil: Dispatch<SetStateAction<IncomeProfile>> = (valor) => {
     const novo = typeof valor === "function" ? valor(profile) : valor
     setProfile(novo)
@@ -278,7 +301,7 @@ export default function App() {
         receitasVariaveis: novo.variable,
       })
       .then(() => setErroApi(""))
-      .catch((e) => setErroApi(mensagemDoErro(e)))
+      .catch((e: unknown) => setErroApi(mensagemDoErro(e)))
   }
 
   // "Excluir conta": nas contas da API, exclui a conta no back end.
@@ -299,6 +322,21 @@ export default function App() {
   }
 
   const alertas = buildInsights(transactionItems, budgetItems, goalItems)
+
+  // Substitui o orçamento do mês atual na lista histórica pelo estado mais recente.
+  // Isso mantém o score atualizado quando um orçamento é criado, editado ou excluído.
+  const [anoReferencia, mesReferencia] = REF_MONTH.split("-").map(Number)
+
+  const budgetsParaScore = ehApi(user?.id ?? "")
+    ? [
+        ...scoreBudgetItems.filter(
+          (budget) =>
+            budget.year !== anoReferencia ||
+            budget.month !== mesReferencia,
+        ),
+        ...budgetItems,
+      ]
+    : budgetItems
 
   const current: UsuarioAtual = user
     ? { id: user.id, name: user.name, email: user.email, guest: false }
@@ -336,6 +374,7 @@ export default function App() {
                 navigate={setScreen}
                 items={transactionItems}
                 budgets={budgetItems}
+                scoreBudgets={budgetsParaScore}
                 goals={goalItems}
               />
             )}
@@ -364,7 +403,7 @@ export default function App() {
             {screen === "reports" && (
               <Relatorios
                 items={transactionItems}
-                budgets={budgetItems}
+                budgets={budgetsParaScore}
                 reports={reports}
                 setReports={setReports}
                 usuarioId={user && ehApi(user.id) ? Number(user.id) : null}

@@ -27,6 +27,9 @@ export type Budget = {
   icon: IconName
   limit: number
   color: string
+  /** Ano e mês do orçamento quando ele vem do backend. */
+  year?: number
+  month?: number
 }
 
 export type Goal = {

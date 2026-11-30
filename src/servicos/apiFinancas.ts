@@ -3,7 +3,7 @@ import { api } from './api'
 
 // ---------------------------------------------------------------- tipos
 export type TipoTransacao = 'RECEITA' | 'DESPESA'
-export type GrupoCategoria = 'NECESSIDADE' | 'DESEJO' | 'INVESTIMENTO'
+export type GrupoCategoria = 'NECESSIDADE' | 'DESEJO' | 'INVESTIMENTO' | 'BEM'
 export type StatusOrcamento = 'NORMAL' | 'ATENCAO' | 'RISCO' | 'ESTOURADO'
 export type TipoAlerta = 'ORCAMENTO' | 'GASTO' | 'ECONOMIA'
 
@@ -190,7 +190,7 @@ export interface Investimentos {
   patrimonioAcumulado: number
   mesesParaReserva: number | null
   insight: string | null
-  evolucaoPatrimonio: { ano: number; mes: number; investido: number; acumulado: number }[]
+  evolucaoPatrimonio: { ano: number; mes: number; investido: number; bens: number; acumulado: number }[]
   metasSugeridas: { nome: string; valorObjetivo: number; valorMensal: number; meses: number | null }[]
 }
 

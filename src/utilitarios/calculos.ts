@@ -1,4 +1,3 @@
-
 import type { Budget, BudgetStatus, Goal, Transaction } from "../tipos"
 import { OPENING_BALANCE, REF_MONTH, monthKey, prevMonthKey, toInputDate } from "./datas"
 import { money, round2 } from "./formatacao"
@@ -80,7 +79,7 @@ export const expenseByEstablishment = (
   return Object.entries(result).sort((a, b) => b[1] - a[1])
 }
 
-// Faixas de alerta do orçamento (RF 3.4)
+// Faixas de alerta do orçamento (RF 3.4).
 export const budgetStatus = (percent: number): BudgetStatus => {
   if (percent > 100) return "Estourado"
   if (percent >= 90) return "Risco"
@@ -120,7 +119,6 @@ export const summary = (list: Transaction[], key = REF_MONTH) => {
   const prevExpense = monthTotal(list, prev, "expense")
 
   // Comprometimento considera somente despesas de consumo.
-  // Investimentos e aquisição de bens não são tratados como consumo.
   const consumptionExpense = monthlyConsumptionExpense(list, key)
 
   const allIncome = list
@@ -147,7 +145,6 @@ export const summary = (list: Transaction[], key = REF_MONTH) => {
 }
 
 // Média mensal de despesas de consumo.
-// Investimentos e aquisição de bens não são tratados como consumo.
 export const averageMonthlyExpense = (list: Transaction[]) => {
   const keys = monthsWithData(list)
 
@@ -162,7 +159,6 @@ export const averageMonthlyExpense = (list: Transaction[]) => {
 }
 
 // Economia mensal: receitas menos despesas de consumo.
-// Investimentos e aquisição de bens são considerados formação patrimonial.
 export const averageMonthlySaving = (list: Transaction[]) => {
   const keys = monthsWithData(list)
 
@@ -179,52 +175,88 @@ export const averageMonthlySaving = (list: Transaction[]) => {
   return round2(total / keys.length)
 }
 
-// Score de saúde financeira (RF 3.10)
+// Classificação do score financeiro (RF 3.10).
 export const scoreLevel = (score: number) =>
   score >= 80
     ? "Excelente"
     : score >= 60
-      ? "Bom"
+      ? "Boa"
       : score >= 40
         ? "Atenção"
-        : "Crítico"
+        : "Crítica"
 
+/**
+ * Calcula o patrimônio registrado até o final de determinado mês.
+ * Soma as movimentações de Investimentos e Bens, sem tratar o resultado
+ * como avaliação de mercado ou patrimônio líquido atualizado.
+ */
+const patrimonioRegistradoAte = (
+  list: Transaction[],
+  key: string,
+) =>
+  round2(
+    list
+      .filter(
+        (t) =>
+          t.type === "expense" &&
+          (t.category === "Investimentos" || t.category === "Bens") &&
+          monthKey(t.date) <= key,
+      )
+      .reduce((sum, t) => sum + Math.abs(t.amount), 0),
+  )
+
+/**
+ * Score de saúde financeira (RF 3.10).
+ *
+ * Distribuição:
+ * Economia: 30 pontos
+ * Controle de despesas: 20 pontos
+ * Orçamentos: 25 pontos
+ * Constância de investimentos: 15 pontos
+ * Evolução patrimonial: 10 pontos
+ */
 export const scoreFor = (
   list: Transaction[],
   budgets: Budget[],
   key = REF_MONTH,
 ) => {
   const income = monthTotal(list, key, "income")
-  const expense = monthTotal(list, key, "expense")
-  const invested = monthTotal(list, key, "expense", "Investimentos")
-  const acquiredAssets = monthTotal(list, key, "expense", "Bens")
-
-  const spendingNoInvest = round2(
-    Math.max(0, expense - invested - acquiredAssets),
-  )
+  const consumptionExpense = monthlyConsumptionExpense(list, key)
 
   if (!income) return 0
 
-  const savingRate =
-    (income - expense + invested + acquiredAssets) / income
-
+  // Economia: receitas menos despesas de consumo.
+  const savingRate = (income - consumptionExpense) / income
   const economy = Math.max(0, Math.min(1, savingRate / 0.2)) * 30
 
+  // Controle: avalia o peso das despesas de consumo sobre a renda.
   const control =
-    Math.max(0, Math.min(1, (1 - spendingNoInvest / income) / 0.5)) * 20
+    Math.max(0, Math.min(1, (1 - consumptionExpense / income) / 0.5)) * 20
 
+  // Avalia cada mês usando somente os orçamentos daquele período.
+  // Orçamentos antigos sem ano/mês continuam compatíveis com dados locais.
   const last3 = [key, prevMonthKey(key), prevMonthKey(prevMonthKey(key))]
 
   let cells = 0
   let over = 0
 
-  last3.forEach((k) => {
-    if (!inMonth(list, k).length) return
+  last3.forEach((mes) => {
+    if (!inMonth(list, mes).length) return
 
-    budgets.forEach((budget) => {
+    const [ano, numeroMes] = mes.split("-").map(Number)
+
+    const orcamentosDoMes = budgets.filter((budget) => {
+      if (budget.year === undefined || budget.month === undefined) {
+        return true
+      }
+
+      return budget.year === ano && budget.month === numeroMes
+    })
+
+    orcamentosDoMes.forEach((budget) => {
       cells += 1
 
-      if (monthTotal(list, k, "expense", budget.category) > budget.limit) {
+      if (monthTotal(list, mes, "expense", budget.category) > budget.limit) {
         over += 1
       }
     })
@@ -232,23 +264,28 @@ export const scoreFor = (
 
   const budgetPts = cells ? 25 * (1 - over / cells) : 25
 
-  const withData = last3.filter((k) => inMonth(list, k).length)
+  // Constância: somente aplicações financeiras contam como investimento.
+  const withData = last3.filter((mes) => inMonth(list, mes).length > 0)
 
   const invMonths = withData.filter(
-    (k) => monthTotal(list, k, "expense", "Investimentos") > 0,
+    (mes) => monthTotal(list, mes, "expense", "Investimentos") > 0,
   ).length
 
   const constancy = withData.length
     ? (invMonths / withData.length) * 15
     : 0
 
-  const net = income - expense
-  const prevNet =
-    monthTotal(list, prevMonthKey(key), "income") -
-    monthTotal(list, prevMonthKey(key), "expense")
+  // Evolução: compara o patrimônio registrado acumulado entre os meses.
+  const previousMonth = prevMonthKey(key)
+  const patrimonioAtual = patrimonioRegistradoAte(list, key)
+  const patrimonioAnterior = patrimonioRegistradoAte(list, previousMonth)
 
   const evolution =
-    net >= prevNet && net > 0 ? 10 : net > 0 ? 5 : 0
+    patrimonioAtual > patrimonioAnterior
+      ? 10
+      : patrimonioAtual > 0
+        ? 5
+        : 0
 
   return Math.max(
     0,
@@ -280,8 +317,6 @@ export const sortByDateDesc = (list: Transaction[]) =>
   })
 
 // Insights e alertas (RF 3.5).
-// Alertas de orçamento não dependem de histórico;
-// comparações com o mês anterior exigem dados suficientes (RN006).
 export const buildInsights = (
   list: Transaction[],
   budgets: Budget[],
@@ -370,7 +405,6 @@ export const buildInsights = (
     }
   }
 
-  // Gastos recorrentes possivelmente desnecessários.
   const subscriptions = current.filter(
     (t) =>
       t.type === "expense" &&

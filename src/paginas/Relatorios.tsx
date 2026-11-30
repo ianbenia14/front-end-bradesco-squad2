@@ -1,4 +1,3 @@
-
 import { History, X } from "lucide-react"
 import { useEffect, useState } from "react"
 import type { Budget, ReportSnapshot, Transaction } from "../tipos"
@@ -184,16 +183,28 @@ export function Relatorios({
           .map((item) => [item.nome, item.total] as [string, number])
       : establishmentsLocal
 
+  // Score mensal ou média dos scores mensais do período anual/personalizado.
+  // Cada mês é calculado com seus próprios orçamentos históricos.
+  const mesesDoScore =
+    custom || mode === "year"
+      ? Array.from(new Set(scoped.map((t) => monthKey(t.date)))).sort()
+      : [month]
+
+  const scoreCalculado = mesesDoScore.length
+    ? Math.round(
+        mesesDoScore.reduce(
+          (total, mes) => total + scoreFor(items, budgets, mes),
+          0,
+        ) / mesesDoScore.length,
+      )
+    : 0
+
   const score = snapshotAtivo
     ? snapshotAtivo.score
-    : scoreFor(
-        items,
-        budgets,
-        custom || mode === "year" ? REF_MONTH : month,
-      )
+    : scoreCalculado
 
   const hasData =
-    items.length > 0 ||
+    scoped.length > 0 ||
     Boolean(mensalAtual) ||
     Boolean(snapshotAtivo)
 
@@ -311,7 +322,7 @@ export function Relatorios({
       }
     }
 
-    carregarDados()
+    void carregarDados()
 
     return () => {
       ativo = false
@@ -350,6 +361,12 @@ export function Relatorios({
         })
 
         setReports(snapshots)
+
+        // Atualiza também o relatório que estiver aberto, se houver.
+        setRelatorioSelecionado((atual) => {
+          if (!atual) return atual
+          return snapshots.find((item) => item.id === atual.id) ?? atual
+        })
       } catch (error) {
         if (!ativo) return
 
@@ -358,7 +375,7 @@ export function Relatorios({
       }
     }
 
-    carregarHistorico()
+    void carregarHistorico()
 
     return () => {
       ativo = false
@@ -938,8 +955,9 @@ export function Relatorios({
               <h3>{hasData ? `Nível: ${scoreLevel(score)}` : "Sem dados"}</h3>
 
               <p>
-                Calculado a partir da economia, controle de gastos, estouros
-                de orçamento e constância de investimentos.
+                Calculado a partir da economia, controle de gastos, cumprimento
+                dos orçamentos, constância de investimentos e evolução do
+                patrimônio registrado.
               </p>
             </div>
 
